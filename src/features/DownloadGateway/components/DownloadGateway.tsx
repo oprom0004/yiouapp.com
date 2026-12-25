@@ -3,7 +3,6 @@
 import { useState, useCallback, useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { fetchGatewayConfig, GatewayConfig } from '../lib/gateway-client';
-import { FALLBACK_DATA } from '../config/fallback-data';
 import styles from './DownloadGateway.module.css'
 
 interface DownloadGatewayProps {
@@ -123,7 +122,7 @@ export default function DownloadGateway({
 }: DownloadGatewayProps) {
     const [internalIsOpen, setInternalIsOpen] = useState(false)
     const [isLoading, setIsLoading] = useState(false)
-    const [config, setConfig] = useState<GatewayConfig>(FALLBACK_DATA)
+    const [config, setConfig] = useState<GatewayConfig | null>(null)
     const [error, setError] = useState<string | null>(null)
     const [mounted, setMounted] = useState(false)
     const [isInternationalExpanded, setInternationalExpanded] = useState(false);
@@ -131,22 +130,35 @@ export default function DownloadGateway({
     const isControlled = typeof controlledIsOpen !== 'undefined';
     const isOpen = isControlled ? controlledIsOpen : internalIsOpen;
 
-    const loadConfig = useCallback(async () => {
+    const loadConfig = useCallback(async (force = false) => {
+        setIsLoading(true);
+        setError(null);
         try {
-            const data = await fetchGatewayConfig();
+            const data = await fetchGatewayConfig(force);
             if (data && data.web && data.android) {
                 setConfig(data);
+            } else {
+                setError('推荐线路暂时无法加载');
             }
         } catch (err) {
-            console.warn('Background gateway refresh note:', err);
+            console.warn('Gateway fetch error:', err);
+            setError('推荐线路暂时无法加载');
+        } finally {
+            setIsLoading(false);
         }
     }, []);
 
     useEffect(() => {
         setMounted(true);
-        loadConfig();
+        loadConfig(false);
         return () => setMounted(false);
     }, [loadConfig]);
+
+    useEffect(() => {
+        if (isOpen && !config && !isLoading) {
+            loadConfig(true);
+        }
+    }, [isOpen, config, isLoading, loadConfig]);
 
     useEffect(() => {
         if (isOpen) {
@@ -207,7 +219,7 @@ export default function DownloadGateway({
                             <div className={styles.groupButtons}>
                                 <button className={`${styles.actionBtn} ${styles.btnRecommend}`} onClick={() => handleDownload(config.web.china, 'link')}>
                                     <span className={styles.btnIcon}><IconWeb /></span>
-                                    <span className={styles.btnMain}>访问网站</span>
+                                    <span className={styles.btnMain}>访问平台</span>
                                     <span className={styles.btnTag}>🔥</span>
                                     <span className={styles.btnSub}>推荐线路 · 高速稳定</span>
                                 </button>
@@ -215,12 +227,12 @@ export default function DownloadGateway({
                                     <span className={styles.btnIcon}><IconAndroid /></span>
                                     <span className={styles.btnMain}>安卓下载</span>
                                     <span className={styles.btnTag}>🔥</span>
-                                    <span className={styles.btnSub}>APK安装包</span>
+                                    <span className={styles.btnSub}>安全APK安装包</span>
                                 </button>
                                 <button className={styles.actionBtn} onClick={() => handleDownload(config.web.china, 'link')}>
                                     <span className={styles.btnIcon}><IconApple /></span>
                                     <span className={styles.btnMain}>苹果下载</span>
-                                    <span className={styles.btnSub}>需先在网站注册或登录</span>
+                                    <span className={styles.btnSub}>需先平台注册或登录</span>
                                 </button>
                             </div>
                         </div>
@@ -259,7 +271,7 @@ export default function DownloadGateway({
                                 <div className={styles.groupButtons} style={{ marginTop: '10px' }}>
                                     <button className={styles.actionBtn} onClick={() => handleDownload(config.web.global, 'link')}>
                                         <span className={styles.btnIcon}><IconWeb /></span>
-                                        <span className={styles.btnMain}>访问网站</span>
+                                        <span className={styles.btnMain}>访问平台</span>
                                         <span className={styles.btnSub}>国际版 / 备用</span>
                                     </button>
                                     <button className={styles.actionBtn} onClick={() => handleDownload(config.android.global, 'download')}>
@@ -270,7 +282,7 @@ export default function DownloadGateway({
                                     <button className={styles.actionBtn} onClick={() => handleDownload(config.web.global, 'link')}>
                                         <span className={styles.btnIcon}><IconApple /></span>
                                         <span className={styles.btnMain}>苹果下载</span>
-                                        <span className={styles.btnSub}>需先在网站注册或登录</span>
+                                        <span className={styles.btnSub}>需先平台注册或登录</span>
                                     </button>
                                 </div>
                             )}
@@ -280,7 +292,22 @@ export default function DownloadGateway({
                             已有账号的用户可直接登录。
                         </div>
                     </>
-                ) : null}
+                ) : isLoading ? (
+                    <div style={{ padding: '28px 12px', textAlign: 'center', color: '#94a3b8', fontSize: '14px' }}>
+                        正在加载推荐线路…
+                    </div>
+                ) : (
+                    <div style={{ padding: '22px 12px', textAlign: 'center', color: '#94a3b8', fontSize: '14px' }}>
+                        <div>{error || '推荐线路暂时无法加载'}</div>
+                        <button
+                            type="button"
+                            onClick={() => loadConfig(true)}
+                            style={{ marginTop: '12px', padding: '8px 18px', borderRadius: '8px', border: '1px solid #f59e0b', background: 'rgba(245,158,11,0.15)', color: '#fbbf24', cursor: 'pointer' }}
+                        >
+                            重新加载
+                        </button>
+                    </div>
+                )}
 
                 <button className={styles.closeButton} onClick={handleClose}>
                     关闭窗口
